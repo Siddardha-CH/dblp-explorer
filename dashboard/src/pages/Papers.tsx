@@ -63,13 +63,13 @@ export default function Papers() {
         <div className="field">
           <span>Researcher</span>
           {filters.author_id
-            ? <button type="button" className="chosen" onClick={() => change({ author: '', author_id: '' })}>{filters.author || `Researcher ${filters.author_id}`}<span>Remove</span></button>
+            ? <button type="button" className="chosen" onClick={() => change({ author: '', author_id: '' })}><b>{filters.author || `Researcher ${filters.author_id}`}</b><span>Remove</span></button>
             : <SearchBar label="Any researcher" onAuthor={(a: Author) => change({ author: a.name, author_id: String(a.author_id) })} />}
         </div>
         {filters.venue_id && (
           <div className="field">
             <span>Venue</span>
-            <button type="button" className="chosen" onClick={() => change({ venue: '', venue_id: '' })}>{filters.venue || `Venue ${filters.venue_id}`}<span>Remove</span></button>
+            <button type="button" className="chosen" onClick={() => change({ venue: '', venue_id: '' })}><b>{filters.venue || `Venue ${filters.venue_id}`}</b><span>Remove</span></button>
           </div>
         )}
         <label className="field"><span>Topic</span>
