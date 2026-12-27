@@ -118,7 +118,8 @@ main { display: flex; flex-direction: column; width: 100%; max-width: 1200px; mi
 .field.year { flex: 0 1 100px; }
 .field select, .field input { width: 100%; }
 .chosen { justify-content: space-between; gap: 8px; padding: 0 12px; background: var(--raise); overflow: hidden; }
-.chosen span { font-weight: 400; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.chosen b { font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chosen span { flex: none; font-weight: 400; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .results-line { display: flex; gap: 16px; align-items: baseline; margin: 28px 0 10px; min-height: 24px; }
 .results-line p { font-size: 18px; line-height: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
