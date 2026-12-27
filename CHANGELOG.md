@@ -10,6 +10,7 @@ Thank you to everyone who contributed to this version.
 
 - Tests for the dashboard's number, title and year formatting, run on GitHub (#9).
 - A BibTeX link on the page of a paper (#25).
+- A "See the papers" button on the page of a venue, and a venue filter on the papers page (#30).
 - Tests for the chart axis ranges and year labels (#15).
 - Tests for the record type labels and colors (#24).
 - Topic keywords for compounds such as RoBERTa, hypergraph neural networks and visual SLAM.
