@@ -1,0 +1,74 @@
+name: Look at the venue pages
+on: push
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: pip install -r requirements.txt playwright
+      - run: playwright install --with-deps chromium
+      - run: python scripts/build_sample.py
+      - name: Start and look
+        run: |
+          uvicorn backend.app.main:app --port 8000 > api.log 2>&1 &
+          (cd dashboard && npm ci && npm run dev > ../web.log 2>&1) &
+          curl --silent --fail --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/api/overview > /dev/null
+          curl --silent --fail --retry 60 --retry-delay 2 --retry-all-errors http://localhost:5173 > /dev/null
+          mkdir -p shots
+          python - <<'PY'
+          import json, re, urllib.request
+          from playwright.sync_api import sync_playwright, expect
+          top = json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/venues/top?limit=3'))
+          venue = top[0]
+          def total(page):
+              expect(page.locator('.results-line p')).to_contain_text('paper')
+              return int(re.sub(r'\D', '', page.locator('.results-line p').inner_text()))
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              for theme in ('light', 'dark'):
+                  for name, size in (('desktop', (1280, 900)), ('phone', (390, 844))):
+                      page = browser.new_context(color_scheme=theme, viewport={'width': size[0], 'height': size[1]}).new_page()
+                      page.goto(f"http://localhost:5173/venues/{venue['venue_id']}")
+                      link = page.get_by_role('link', name='See the papers')
+                      expect(link).to_be_visible()
+                      page.screenshot(path=f'shots/venue-{name}-{theme}.png')
+                      link.click()
+                      chosen = page.locator('.chosen')
+                      expect(chosen).to_contain_text(venue['name'])
+                      found = total(page)
+                      page.screenshot(path=f'shots/papers-{name}-{theme}.png')
+                      print(name, theme, venue['name'], venue['papers'], found, page.url)
+                      assert found == venue['papers']
+                      wide = page.evaluate('document.documentElement.scrollWidth - innerWidth')
+                      assert wide <= 0, wide
+              page.get_by_label('From year').fill('2020')
+              page.wait_for_timeout(1500)
+              fewer = total(page)
+              print('from 2020', fewer)
+              assert 0 < fewer < found
+              page.get_by_role('button', name='Remove').click()
+              expect(chosen).to_have_count(0)
+              page.wait_for_timeout(1500)
+              print('after remove', total(page), page.url)
+              assert 'venue' not in page.url and 'start_year=2020' in page.url
+              page.go_back()
+              page.goto(f"http://localhost:5173/papers?venue=A%26B&venue_id={venue['venue_id']}")
+              expect(chosen).to_contain_text('A&B')
+              page.get_by_role('button', name='Clear filters').click()
+              expect(chosen).to_have_count(0)
+              page.wait_for_timeout(1500)
+              print('after clear', total(page), page.url)
+              assert page.url.endswith('/papers')
+          PY
+      - if: always()
+        run: |
+          git config user.name bot; git config user.email bot@example.com
+          git checkout --orphan shots && git reset -q && git add -f shots && git commit -qm "Screenshots" && git push -qf origin shots
