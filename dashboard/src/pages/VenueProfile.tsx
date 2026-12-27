@@ -20,6 +20,7 @@ function VenuePage({ v }: { v: Profile }) {
     <>
       <PageHeader title={v.name} note={`${count(v.total_publications, 'paper')} by ${count(v.author_count, 'researcher')}, ${years(v.first_publication_year, v.last_publication_year)}`}>
         <BoardButton item={{ key: `venue:${v.id}`, type: 'venue', id: v.id, title: v.name, subtitle: count(v.total_publications, 'paper'), href: `/venues/${v.id}` }} />
+        <a className="button" href={`/papers?venue=${encodeURIComponent(v.name)}&venue_id=${v.id}`}>See the papers</a>
         <PrintButton />
       </PageHeader>
       <Columns>

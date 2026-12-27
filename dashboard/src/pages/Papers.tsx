@@ -11,7 +11,7 @@ import { useCorpus } from '../lib/corpus'
 import { compact, count } from '../lib/format'
 import { useUrlState } from '../lib/urlState'
 
-const DEFAULTS = { q: '', author: '', author_id: '', topic_id: '', start_year: '', end_year: '', sort_by: 'year', sort_order: 'desc', limit: '20', offset: '0', era: 'all' }
+const DEFAULTS = { q: '', author: '', author_id: '', venue: '', venue_id: '', topic_id: '', start_year: '', end_year: '', sort_by: 'year', sort_order: 'desc', limit: '20', offset: '0', era: 'all' }
 const SORTS = { 'year-desc': 'Newest first', 'year-asc': 'Oldest first', 'title-asc': 'Title, A to Z', 'title-desc': 'Title, Z to A' }
 
 // Links saved before the year fields existed name an era instead.
@@ -40,6 +40,7 @@ export default function Papers() {
   const params = {
     q: q.length >= 2 ? q : undefined,
     author_id: Number(filters.author_id) || undefined,
+    venue_id: Number(filters.venue_id) || undefined,
     topic_id: Number(filters.topic_id) || undefined,
     start_year: YEAR.test(startYear) ? Number(startYear) : undefined,
     end_year: YEAR.test(endYear) ? Number(endYear) : undefined,
@@ -47,7 +48,7 @@ export default function Papers() {
   }
   const reversed = Boolean(params.start_year && params.end_year && params.start_year > params.end_year)
   const state = useResource(`papers:${JSON.stringify(params)}`, s => api.publicationsSearch(params, s))
-  const filtered = filters.q || filters.author_id || filters.topic_id || filters.start_year || filters.end_year
+  const filtered = filters.q || filters.author_id || filters.venue_id || filters.topic_id || filters.start_year || filters.end_year
 
   return (
     <>
@@ -65,6 +66,12 @@ export default function Papers() {
             ? <button type="button" className="chosen" onClick={() => change({ author: '', author_id: '' })}>{filters.author || `Researcher ${filters.author_id}`}<span>Remove</span></button>
             : <SearchBar label="Any researcher" onAuthor={(a: Author) => change({ author: a.name, author_id: String(a.author_id) })} />}
         </div>
+        {filters.venue_id && (
+          <div className="field">
+            <span>Venue</span>
+            <button type="button" className="chosen" onClick={() => change({ venue: '', venue_id: '' })}>{filters.venue || `Venue ${filters.venue_id}`}<span>Remove</span></button>
+          </div>
+        )}
         <label className="field"><span>Topic</span>
           <select value={filters.topic_id} onChange={e => change({ topic_id: e.target.value })}>
             <option value="">Any topic</option>
@@ -82,7 +89,7 @@ export default function Papers() {
 
       <div className="results-line">
         <p aria-live="polite">{state.data ? count(state.data.total, 'paper') : state.error ? '' : 'Searching'}</p>
-        {filtered && <button type="button" className="plain" onClick={() => change({ q: '', author: '', author_id: '', topic_id: '', start_year: '', end_year: '' })}>Clear filters</button>}
+        {filtered && <button type="button" className="plain" onClick={() => change({ q: '', author: '', author_id: '', venue: '', venue_id: '', topic_id: '', start_year: '', end_year: '' })}>Clear filters</button>}
       </div>
       {!state.data ? <Loading {...state} lines={10} />
         : !state.data.items.length ? <Empty><p>{reversed ? 'The first year is after the last year.' : 'No paper matches all of these filters. Titles must contain the words exactly as typed.'}</p></Empty>
