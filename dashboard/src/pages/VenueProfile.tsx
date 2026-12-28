@@ -2,7 +2,7 @@ import { api, type VenueProfile as Profile } from '../api'
 import { BoardButton, CsvButton, PrintButton } from '../components/Actions'
 import { CompareChart } from '../components/Charts'
 import { RankList } from '../components/Lists'
-import { Choice, Columns, Loading, PageHeader, Section, usePageTitle } from '../components/Page'
+import { Choice, Columns, Loading, NotFound, PageHeader, Section, usePageTitle } from '../components/Page'
 import { SearchBar } from '../components/SearchBar'
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
@@ -11,7 +11,8 @@ import { useUrlState } from '../lib/urlState'
 
 export default function VenueProfile({ id }: { id: string }) {
   const state = useResource(`venue:${id}`, s => api.venue(id, s))
-  usePageTitle(state.data ? undefined : state.error ? 'Could not load venue' : 'Loading venue')
+  usePageTitle(state.data || state.missing ? undefined : state.error ? 'Could not load venue' : 'Loading venue')
+  if (state.missing) return <NotFound record="Venue" href="/venues" list="venues" />
   if (!state.data) return <Loading {...state} lines={10} />
   return <VenuePage v={state.data} />
 }
