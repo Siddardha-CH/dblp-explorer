@@ -1,0 +1,82 @@
+name: fork-only assistant page
+on: push
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: |
+          mkdir /tmp/t && cd /tmp/t && npm init -y > /dev/null && npm i -s playwright-core
+          cat > t.mjs <<'EOF'
+          import { chromium } from 'playwright-core'
+          const b = await chromium.launch({ channel: 'chrome' })
+          const wait = ms => new Promise(r => setTimeout(r, ms))
+          let asked = 0
+          async function open(options = {}) {
+            asked = 0
+            const p = await (await b.newContext(options)).newPage()
+            await p.route(/\/api\//, async r => {
+              if (!r.request().url().includes('query/stream')) return r.fulfill({ json: {} })
+              asked++
+              await wait(1500)
+              const d = [{ type: 'init', status: 'answered', request_id: 'x', sources: [], calculations: [] }, { type: 'token', token: 'The stubbed answer' }]
+              await r.fulfill({ contentType: 'text/event-stream', body: d.map(x => `data: ${JSON.stringify(x)}\n\n`).join('') }).catch(() => {})
+            })
+            await p.goto('http://localhost:4173/assistant')
+            await p.locator('#question').waitFor()
+            return p
+          }
+          const show = async (label, p) => console.log(label.padEnd(24), JSON.stringify({ asked, ...await p.evaluate(() => ({
+            focus: document.activeElement.id || document.activeElement.innerText.slice(0, 20), button: document.querySelector('button.primary').innerText,
+            field: document.querySelector('#question').value, stopped: document.body.innerText.includes('Question stopped'), answer: document.body.innerText.includes('The stubbed answer') })) }))
+          const q = 'hello world'
+          let p = await open(), f = p.locator('#question'), a = p.locator('button.primary')
+          await f.fill(q); await a.dblclick(); await wait(200); await show('mouse double-click', p)
+          await wait(500); await a.click(); await wait(100); await show('mouse later stop', p)
+          p = await open(); f = p.locator('#question'); const k = p.keyboard
+          await f.fill(q); await f.press('Enter'); await wait(100); await show('enter', p)
+          await k.press('Enter'); await k.type('xyz'); for (let i = 0; i < 5; i++) await k.down('Enter')
+          await wait(100); await show('enter again, typing', p)
+          await wait(1700); for (let i = 0; i < 5; i++) await k.down('Enter'); await k.up('Enter')
+          await wait(100); await show('answered, still held', p)
+          await k.type('!'); await show('typing after answer', p)
+          await k.press('Enter'); await wait(700); await k.press('Tab'); await show('tab', p)
+          await k.press('Enter'); await wait(100); await show('keyboard stop', p)
+          p = await open(); await p.locator('.examples button').first().click(); await wait(100); await show('example', p)
+          await wait(1700); await show('example answered', p)
+          p = await open({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }); a = p.locator('button.primary')
+          await p.locator('#question').fill(q); await a.tap(); await a.tap(); await wait(100); await show('two quick taps', p)
+          await wait(600); await a.tap(); await wait(100); await show('later tap', p)
+          if (process.argv[2]) for (const colorScheme of ['light', 'dark']) for (const width of [1280, 390]) {
+            p = await open({ colorScheme, viewport: { width, height: 520 } })
+            await p.locator('#question').fill('How many papers did Michael Stonebraker publish?'); await p.locator('#question').press('Enter'); await wait(300)
+            await p.screenshot({ path: `/tmp/t/${colorScheme}-${width}.png` })
+          }
+          await b.close()
+          EOF
+      - run: npm ci && npm test && npm run build
+        working-directory: dashboard
+      - name: After
+        working-directory: dashboard
+        run: |
+          npx vite preview --port 4173 > /tmp/s.log 2>&1 &
+          sleep 3; cd /tmp/t && node t.mjs shots; kill %1 || true; pkill -f "vite preview" || true
+      - name: Before
+        if: always()
+        working-directory: dashboard
+        run: |
+          git show origin/main:dashboard/src/pages/Assistant.tsx > src/pages/Assistant.tsx && npm run build > /dev/null
+          npx vite preview --port 4173 > /tmp/s.log 2>&1 &
+          sleep 3; cd /tmp/t && timeout 90 node t.mjs || true; pkill -f "vite preview" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: /tmp/t/*.png
