@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent, MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { api, type AssistantResponse, type AssistantStatus } from '../api'
 import { askAssistant } from '../lib/assistant'
 import { Loading, Name, PageHeader, Section } from '../components/Page'
@@ -8,6 +9,8 @@ const STATUS: Record<AssistantStatus, string> = {
   answered: 'Answer', ambiguous: 'Which one do you mean?', not_found: 'Not in this DBLP data',
   insufficient_evidence: 'DBLP does not have enough to answer this', outside_scope: 'The assistant cannot answer this', unavailable: 'Not available'
 }
+// The second click of a double-click on "Ask" lands on "Stop". This is the usual longest time between the two.
+const DOUBLE_CLICK_MS = 500
 const KINDS = { author: 'Researcher', venue: 'Venue', paper: 'Paper', topic: 'Topic' }
 // These work with and without a language model, and with the sample data.
 const EXAMPLES = [
@@ -28,6 +31,8 @@ export default function Assistant() {
   const [query, setQuery] = useState('')
   const [result, setResult] = useState<AssistantResponse | null>(null)
   const active = useRef<AbortController | null>(null)
+  const askedAt = useRef(0)
+  const field = useRef<HTMLTextAreaElement>(null)
   const [phase, setPhase] = useState<'idle' | 'asking' | 'stopped'>('idle')
   const loading = phase === 'asking'
   const [statusMessage, setStatusMessage] = useState('')
@@ -69,10 +74,33 @@ export default function Assistant() {
     else ask(query.trim())
   }
 
+  function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    // The field stays usable while a question runs, but Enter must not stop that question or send it again.
+    if (!active.current && !event.repeat) event.currentTarget.form?.requestSubmit()
+  }
+
+  function ignoreDoubleClick(event: MouseEvent<HTMLButtonElement>) {
+    // A double tap can count as two single clicks, so the time matters too.
+    const soon = performance.now() - askedAt.current < DOUBLE_CLICK_MS
+    if (active.current && (event.detail > 1 || soon)) event.preventDefault()
+  }
+
+  function askExample(question: string) {
+    // The field is read-only before it gets the focus, so a phone does not open its keyboard.
+    flushSync(() => {
+      setQuery(question)
+      ask(question)
+    })
+    field.current?.focus()
+  }
+
   async function ask(question: string) {
     if (!question || active.current) return
     const controller = new AbortController()
     active.current = controller
+    askedAt.current = performance.now()
     setPhase('asking')
     setStatusMessage('Reading your question')
     setExportError('')
@@ -97,18 +125,17 @@ export default function Assistant() {
       <PageHeader title="Assistant" note="Ask in your own words about papers, people, venues and trends. Answers come only from DBLP records." />
       <form className="ask" onSubmit={submit}>
         <label htmlFor="question" className="sr-only">Your question</label>
-        <textarea id="question" value={query} onChange={event => setQuery(event.target.value)} placeholder="Your question" maxLength={1000} minLength={3} required rows={3} disabled={loading}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
+        <textarea ref={field} id="question" value={query} onChange={event => setQuery(event.target.value)} placeholder="Your question" maxLength={1000} minLength={3} required rows={3} readOnly={loading} onKeyDown={sendOnEnter} />
         <div>
           <span className="note">{query.length > 800 ? `${query.length} of 1000 characters` : 'Enter sends, Shift and Enter starts a new line'}</span>
-          <button type="submit" className="primary" disabled={!loading && query.trim().length < 3}>{loading ? 'Stop' : 'Ask'}</button>
+          <button type="submit" className="primary" disabled={!loading && query.trim().length < 3} onClick={ignoreDoubleClick}>{loading ? 'Stop' : 'Ask'}</button>
         </div>
       </form>
 
       {phase === 'stopped' && <p className="assistant-stopped" role="status">Question stopped.</p>}
       {!result && !loading && !error && (
         <Section title="Questions to start with">
-          <ul className="examples">{EXAMPLES.map(q => <li key={q}><button type="button" className="plain" onClick={() => { setQuery(q); ask(q) }}>{q}</button></li>)}</ul>
+          <ul className="examples">{EXAMPLES.map(q => <li key={q}><button type="button" className="plain" onClick={() => askExample(q)}>{q}</button></li>)}</ul>
         </Section>
       )}
       {loading && !result && <div className="assistant-wait"><p role="status">{statusMessage || 'Reading the records'}</p><Loading lines={4} /></div>}
