@@ -11,6 +11,7 @@ import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
 import { yearValue } from '../lib/filterValues'
 import { compact, count } from '../lib/format'
+import { paperFilterIds } from '../lib/paperFilterIds'
 import { paperFilterNames } from '../lib/paperFilterNames'
 import { readPagination } from '../lib/pagination'
 import { RECORD_GROUPS } from '../lib/recordTypes'
@@ -47,9 +48,10 @@ function PaperFilter({ label, selected, children, onRemove }: {
 }
 
 export default function Papers() {
-  const [filters, setFilters] = useUrlState(DEFAULTS)
+  const [address, setFilters] = useUrlState(DEFAULTS)
   const corpus = useCorpus()
-  const [topics, setTopics] = useState<Topic[]>([])
+  const [topics, setTopics] = useState<Topic[]>()
+  const filters = { ...address, ...paperFilterIds(address, topics) }
   const change = (next: Partial<typeof DEFAULTS>) => setFilters({ offset: '0', ...next })
 
   useEffect(() => { api.topics().then(setTopics).catch(() => {}) }, [])
@@ -117,7 +119,8 @@ export default function Papers() {
         <label className="field"><span>Topic</span>
           <select value={filters.topic_id} onChange={e => change({ topic_id: e.target.value })}>
             <option value="">Any topic</option>
-            {topics.map(t => <option key={t.topic_id} value={t.topic_id}>{t.topic_name}</option>)}
+            {!topics && filters.topic_id && <option value={filters.topic_id}>Topic {filters.topic_id}</option>}
+            {topics?.map(t => <option key={t.topic_id} value={t.topic_id}>{t.topic_name}</option>)}
           </select>
         </label>
         <YearField label="From year" placeholder={String(corpus?.first_year ?? '')} value={filters.start_year} onChange={start_year => change({ start_year })} />
@@ -135,7 +138,7 @@ export default function Papers() {
       </div>
       {!state.data ? <Loading {...state} lines={10} />
         : state.data.total > 0 && offset >= state.data.total ? <PastLastPage onFirstPage={() => change({})} />
-        : !state.data.items.length ? <Empty><p>{reversed ? 'The first year is after the last year.' : 'No paper matches all of these filters. Titles must contain the words exactly as typed.'}</p></Empty>
+        : !state.data.items.length ? <Empty><p>{reversed ? 'The first year is after the last year.' : 'No paper matches all of these filters. Titles must contain every word. Use double quotes, as in "query optimization", for words that belong together.'}</p></Empty>
         : <>
           <RecordList papers={state.data.items} highlight={params.author_id} />
           <Pagination label="papers" total={state.data.total} offset={offset} limit={limit} onChange={(o, l) => { setFilters({ offset: String(o), limit: String(l) }); window.scrollTo(0, 0) }} />
