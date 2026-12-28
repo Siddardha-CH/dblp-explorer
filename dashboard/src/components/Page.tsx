@@ -53,6 +53,16 @@ export function Loading({ error, retry, lines = 5, pageTitle }: { error?: string
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="message">{children}</div>
 
+/** The page of a record that this database does not have. */
+export function NotFound({ record, href, list }: { record: string; href: string; list: string }) {
+  return (
+    <>
+      <PageHeader title={`${record} not found`} />
+      <Empty><p>This database has no {record.toLowerCase()} with this number.</p><a className="button" href={href}>Browse {list}</a></Empty>
+    </>
+  )
+}
+
 /** DBLP tells people with the same name apart by a number, as in "Wei Wang 0001". */
 export function Name({ children }: { children: string }) {
   const match = children.match(/^(.*\S)\s+(\d{4})$/)
