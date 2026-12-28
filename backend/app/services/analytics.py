@@ -61,7 +61,8 @@ def contains(text: str) -> str:
 def title_terms(q: str) -> list[str]:
     """Patterns that a title must all match: one for each word, or for each text in double quotes."""
     whole = search_term(q)
-    parts = [(quoted or word).strip() for quoted, word in re.findall(r'"([^"]*)"|([^\s"]+)', q)]
+    # Phones often type curly quotes.
+    parts = [(quoted or word).strip() for quoted, word in re.findall(r'"([^"]*)"|([^\s"]+)', re.sub('[“”„]', '"', q))]
     terms = [contains(part) for part in parts if part]
     if len(terms) > MAX_TITLE_TERMS:
         raise HTTPException(422, f'Enter at most {MAX_TITLE_TERMS} words, or put them in double quotes')

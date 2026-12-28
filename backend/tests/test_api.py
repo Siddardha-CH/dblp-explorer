@@ -391,6 +391,7 @@ class IntelligenceAPI(TestCase):
             ('OPTIMIZATION   query', {101, 102}),
             ('"query optimization"', {101}),
             ('"optimization query"', set()),
+            ('“query optimization”', {101}),
             ('zeta "query optimization"', {101}),
             ('"query optimization" "large trees"', {101}),
             ('"query optimization', {101, 102}),
