@@ -1,0 +1,61 @@
+name: fork-only missing records
+on: push
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: |
+          mkdir /tmp/t && cd /tmp/t && npm init -y > /dev/null && npm i -s playwright-core
+          cat > t.mjs <<'EOF'
+          import { chromium } from 'playwright-core'
+          const b = await chromium.launch({ channel: 'chrome' })
+          async function open(path, mode, options = {}) {
+            const p = await (await b.newContext(options)).newPage()
+            await p.route(/:8000\//, r => {
+              if (mode === 'down') return r.abort()
+              if (r.request().url().includes('overview')) return r.fulfill({ json: {} })
+              return mode === 404 ? r.fulfill({ status: 404, json: { detail: 'Record not found' } }) : r.fulfill({ status: 500, body: 'Internal Server Error' })
+            })
+            await p.goto('http://localhost:4173' + path)
+            await p.waitForTimeout(700)
+            return p
+          }
+          const show = async (label, p) => console.log(label.padEnd(26), JSON.stringify(await p.evaluate(() => ({
+            title: document.title, h1: document.querySelector('main h1')?.innerText ?? null, text: document.querySelector('main .message')?.innerText,
+            link: document.querySelector('main .message a')?.getAttribute('href') ?? null }))))
+          for (const kind of ['papers', 'authors', 'venues', 'topics']) for (const mode of [404, 500, 'down'])
+            await show(`${kind} ${mode}`, await open(`/${kind}/999999999`, mode))
+          const p = await open('/venues/999999999', 404)
+          await p.locator('main .message a').click(); await p.waitForTimeout(500)
+          console.log('after the link', new URL(p.url()).pathname, await p.title())
+          if (process.argv[2]) for (const colorScheme of ['light', 'dark']) for (const width of [1280, 390])
+            await (await open('/papers/999999999', 404, { colorScheme, viewport: { width, height: 520 } })).screenshot({ path: `/tmp/t/${colorScheme}-${width}.png` })
+          await b.close()
+          EOF
+      - run: npm ci && npm test && npm run build
+        working-directory: dashboard
+      - name: After
+        working-directory: dashboard
+        run: |
+          npx vite preview --port 4173 > /tmp/s.log 2>&1 &
+          sleep 3; cd /tmp/t && node t.mjs shots; pkill -f "vite preview" || true
+      - name: Before
+        if: always()
+        working-directory: dashboard
+        run: |
+          rm src/api.test.ts; git checkout origin/main -- src && npm run build > /dev/null
+          npx vite preview --port 4173 > /tmp/s.log 2>&1 &
+          sleep 3; cd /tmp/t && timeout 90 node t.mjs || true; pkill -f "vite preview" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: /tmp/t/*.png
